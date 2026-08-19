@@ -10,6 +10,7 @@ import BottomTabBar from "./components/BottomTabBar.jsx";
 import ProfileOverlay from "./components/ProfileOverlay.jsx";
 import RecoveryCodeScreen from "./components/RecoveryCodeScreen.jsx";
 import RecoverScreen from "./components/RecoverScreen.jsx";
+import GuidePage from "./components/GuidePage.jsx";
 import PhotoModal from "./components/PhotoModal.jsx";
 import UpdateBanner from "./components/UpdateBanner.jsx";
 import * as api from "./api.js";
@@ -65,7 +66,9 @@ function closedPhotoModal() {
 function initialState() {
   const { year, month } = getCurrentYearMonth();
   return {
-    view: "boot", // boot | onboarding | groupSetup | app | recover | recoveryCode
+    view: "boot", // boot | onboarding | groupSetup | app | recover | recoveryCode | guide
+    guideReturnView: null,
+    guideReturnShowProfile: false,
     deviceKey: null,
     personId: null,
     displayName: null,
@@ -162,8 +165,12 @@ export default function App() {
   useEffect(() => {
     const deviceKey = getOrCreateDeviceKey();
     const saved = loadPersonSession();
+    // /guide is reachable with no session and no group at all — the server's
+    // SPA catch-all already serves index.html for it, so a direct visit or a
+    // bookmark works the same as navigating there from inside the app.
+    const isGuidePath = window.location.pathname.replace(/\/+$/, "") === "/guide";
     if (!saved) {
-      patch({ deviceKey, view: "onboarding" });
+      patch({ deviceKey, view: isGuidePath ? "guide" : "onboarding" });
       return;
     }
     patch({
@@ -173,11 +180,28 @@ export default function App() {
       activeGroupCode: saved.activeGroupCode ?? null,
       activeGroupId: saved.activeGroupId ?? null,
       activeGroupName: saved.activeGroupName ?? null,
-      view: "app",
+      view: isGuidePath ? "guide" : "app",
     });
     bootstrapPersonalData(saved.personId);
     refreshMyGroups(saved.personId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // --- keep the URL bar in sync with /guide, and support the browser's
+  // own back/forward buttons in addition to the in-page back arrow ---
+  useEffect(() => {
+    const onPopState = () => {
+      const isGuidePath = window.location.pathname.replace(/\/+$/, "") === "/guide";
+      patch((s) => {
+        if (isGuidePath) {
+          return s.view === "guide" ? s : { view: "guide", guideReturnView: s.view, guideReturnShowProfile: s.showProfile };
+        }
+        if (s.view !== "guide") return s;
+        return { view: s.guideReturnView || (s.personId ? "app" : "onboarding"), showProfile: s.guideReturnShowProfile };
+      });
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
   }, []);
 
   // --- offer a refresh when a newer build has been downloaded ---
@@ -333,6 +357,19 @@ export default function App() {
   };
 
   const enterApp = () => patch({ view: "app" });
+
+  // --- guide (reachable with no session, from onboarding or profile) ---
+  const goGuide = () => {
+    window.history.pushState({}, "", "/guide");
+    patch((s) => ({ view: "guide", guideReturnView: s.view, guideReturnShowProfile: s.showProfile }));
+  };
+  const closeGuide = () => {
+    window.history.pushState({}, "", "/");
+    patch((s) => ({
+      view: s.guideReturnView || (s.personId ? "app" : "onboarding"),
+      showProfile: s.guideReturnShowProfile,
+    }));
+  };
 
   // --- account recovery ---
   const goRecoveryCode = () => {
@@ -650,8 +687,11 @@ export default function App() {
           onGroupJoin={() => goGroupJoin(false)}
           onSolo={goSolo}
           onRecover={goRecover}
+          onGuide={goGuide}
         />
       )}
+
+      {state.view === "guide" && <GuidePage onBack={closeGuide} />}
 
       {state.view === "recover" && (
         <RecoverScreen
@@ -798,6 +838,7 @@ export default function App() {
           onCreateGroup={() => goGroupCreate(true)}
           onJoinGroup={() => goGroupJoin(true)}
           onViewRecoveryCode={goRecoveryCode}
+          onGuide={goGuide}
         />
       )}
 

@@ -1,6 +1,6 @@
 import { SmileIcon, StreakIcon, FriendsIcon, CameraIcon } from "./icons.jsx";
 
-export default function Onboarding({ onGroupCreate, onGroupJoin, onSolo, onRecover }) {
+export default function Onboarding({ onGroupCreate, onGroupJoin, onSolo, onRecover, onGuide }) {
   return (
     <div
       className="app-scroll"
@@ -82,6 +82,12 @@ export default function Onboarding({ onGroupCreate, onGroupJoin, onSolo, onRecov
           style={{ border: "none", background: "transparent", color: "var(--color-muted)", fontSize: 12.5, padding: 4, cursor: "pointer", textDecoration: "underline" }}
         >
           코드로 복구하기
+        </button>
+        <button
+          onClick={onGuide}
+          style={{ border: "none", background: "transparent", color: "var(--color-muted)", fontSize: 12.5, padding: 4, cursor: "pointer", textDecoration: "underline" }}
+        >
+          사용법 보기
         </button>
       </div>
     </div>

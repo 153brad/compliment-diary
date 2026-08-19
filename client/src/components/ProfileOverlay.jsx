@@ -14,6 +14,7 @@ export default function ProfileOverlay({
   onCreateGroup,
   onJoinGroup,
   onViewRecoveryCode,
+  onGuide,
 }) {
   return (
     <div
@@ -101,6 +102,24 @@ export default function ProfileOverlay({
         }}
       >
         내 계정 코드 보기
+      </button>
+
+      <button
+        onClick={onGuide}
+        style={{
+          marginTop: 8,
+          border: "1.5px solid var(--color-border)",
+          borderRadius: 12,
+          padding: 12,
+          background: "white",
+          color: "var(--color-ink-soft)",
+          fontSize: 13,
+          fontWeight: 700,
+          cursor: "pointer",
+          textAlign: "left",
+        }}
+      >
+        사용법 보기
       </button>
 
       <div style={{ marginTop: 22 }}>
