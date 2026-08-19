@@ -9,12 +9,6 @@ export function todayISO() {
   return toIsoDate(new Date());
 }
 
-export function daysAgoISO(days) {
-  const d = new Date();
-  d.setDate(d.getDate() - days);
-  return toIsoDate(d);
-}
-
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const MONTH_RE = /^\d{4}-\d{2}$/;
 
@@ -37,9 +31,9 @@ const KST_YMD_FORMATTER = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seo
 /** Korean calendar date `offsetDays` from right now, as YYYY-MM-DD — independent
  * of the host process's own system timezone (Render's containers default to
  * UTC, so plain `new Date()` field getters would lag Korean midnight by up to
- * 9 hours). Used only for the feed's "오늘/어제" day labels; todayISO()/
- * daysAgoISO() above stay as-is since streak/validation logic already depends
- * on their current (UTC-based) behavior. */
+ * 9 hours). Used only for the feed's "오늘/어제" day labels; todayISO() above
+ * stays as-is since date validation already depends on its current
+ * (UTC-based) behavior. */
 export function kstDateISO(offsetDays = 0) {
   return KST_YMD_FORMATTER.format(new Date(Date.now() + offsetDays * 86400000));
 }

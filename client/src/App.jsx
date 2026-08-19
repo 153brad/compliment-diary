@@ -11,9 +11,19 @@ import ProfileOverlay from "./components/ProfileOverlay.jsx";
 import RecoveryCodeScreen from "./components/RecoveryCodeScreen.jsx";
 import RecoverScreen from "./components/RecoverScreen.jsx";
 import PhotoModal from "./components/PhotoModal.jsx";
+import UpdateBanner from "./components/UpdateBanner.jsx";
 import * as api from "./api.js";
+import { registerServiceWorker, applyUpdate } from "./lib/swUpdate.js";
 import { getOrCreateDeviceKey, loadPersonSession, savePersonSession, setDeviceKey } from "./state/session.js";
-import { getTodayISO, getCurrentYearMonth, toMonthKey, formatKoreanDateLabel, addDaysISO, formatFeedDateLabel } from "./lib/date.js";
+import {
+  getTodayISO,
+  getCurrentYearMonth,
+  toMonthKey,
+  toDateKey,
+  formatKoreanDateLabel,
+  addDaysISO,
+  formatFeedDateLabel,
+} from "./lib/date.js";
 
 const ITEM_LABELS = { doneWell: "하나", endured: "둘", wordToMe: "셋" };
 
@@ -80,7 +90,7 @@ function initialState() {
     todayCompleted: false,
     showCelebration: false,
     partialSaveNotice: false,
-    streak: 0,
+    totalDays: 0,
     saveSubmitting: false,
 
     members: [],
@@ -111,6 +121,8 @@ function initialState() {
     recoverInputValue: "",
     recoverSubmitting: false,
     recoverError: null,
+
+    updateReady: false,
   };
 }
 
@@ -123,16 +135,16 @@ export default function App() {
 
   async function bootstrapPersonalData(personId) {
     try {
-      const [entry, streakRes] = await Promise.all([
+      const [entry, statsRes] = await Promise.all([
         api.fetchEntry(personId, getTodayISO()),
-        api.fetchStreak(personId),
+        api.fetchStats(personId),
       ]);
       const diary = entryToDiary(entry);
       patch({
         diary,
         persistedDiaryHasContent: hasDiaryContent(diary),
         todayCompleted: !!entry && isDiaryComplete(diary),
-        streak: streakRes.streak,
+        totalDays: statsRes.totalDays,
       });
     } catch (err) {
       console.error(err);
@@ -166,6 +178,11 @@ export default function App() {
     bootstrapPersonalData(saved.personId);
     refreshMyGroups(saved.personId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // --- offer a refresh when a newer build has been downloaded ---
+  useEffect(() => {
+    registerServiceWorker(() => patch({ updateReady: true }));
   }, []);
 
   // --- refetch whatever the active tab needs ---
@@ -205,7 +222,15 @@ export default function App() {
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state.activeTab, state.view, state.personId, state.activeGroupCode, state.feedDate]);
+  }, [
+    state.activeTab,
+    state.view,
+    state.personId,
+    state.activeGroupCode,
+    state.feedDate,
+    state.archiveYear,
+    state.archiveMonth,
+  ]);
 
   // --- navigation ---
   const goGroupCreate = (nameKnown = false) =>
@@ -454,7 +479,7 @@ export default function App() {
         showCelebration: result.completed,
         partialSaveNotice: hasDiaryContent(d) && !result.completed,
         persistedDiaryHasContent: hasDiaryContent(d),
-        streak: result.streak,
+        totalDays: result.totalDays,
         saveSubmitting: false,
       });
       if (state.activeGroupCode) {
@@ -538,6 +563,25 @@ export default function App() {
       });
   };
 
+  // Landing on a month shouldn't leave the day panel showing some other
+  // month's date, so pick a sensible day in the month being opened: today
+  // when it's the current month, otherwise that month's 1st.
+  const changeArchiveMonth = (delta) => {
+    const cursor = new Date(state.archiveYear, state.archiveMonth - 1 + delta, 1);
+    const year = cursor.getFullYear();
+    const month = cursor.getMonth() + 1;
+    const current = getCurrentYearMonth();
+    if (year > current.year || (year === current.year && month > current.month)) return;
+
+    const isCurrentMonth = year === current.year && month === current.month;
+    patch({ archiveYear: year, archiveMonth: month, archiveEditMode: false });
+    selectDay(isCurrentMonth ? getTodayISO() : toDateKey(year, month, 1));
+  };
+  const canGoNextArchiveMonth = (() => {
+    const current = getCurrentYearMonth();
+    return state.archiveYear < current.year || (state.archiveYear === current.year && state.archiveMonth < current.month);
+  })();
+
   const enterArchiveEdit = () =>
     patch((s) => ({
       archiveEditMode: true,
@@ -573,7 +617,7 @@ export default function App() {
         selectedDiary: entryToDiary(result.entry),
         selectedEntryItems: entryToItems(result.entry),
         monthStatus,
-        streak: result.streak,
+        totalDays: result.totalDays,
         archiveEditMode: false,
         archiveEditSaving: false,
         ...(isToday
@@ -672,7 +716,7 @@ export default function App() {
             {state.activeTab === "write" && (
               <WriteScreen
                 diary={state.diary}
-                streak={state.streak}
+                totalDays={state.totalDays}
                 todayLabel={formatKoreanDateLabel(new Date())}
                 showCelebration={state.showCelebration}
                 partialSaveNotice={state.partialSaveNotice}
@@ -718,6 +762,9 @@ export default function App() {
                 selectedEntryItems={state.selectedEntryItems}
                 loading={state.archiveLoading}
                 onSelectDay={selectDay}
+                canGoNextMonth={canGoNextArchiveMonth}
+                onPrevMonth={() => changeArchiveMonth(-1)}
+                onNextMonth={() => changeArchiveMonth(1)}
                 editMode={state.archiveEditMode}
                 editDiary={state.archiveEditDiary}
                 editSaving={state.archiveEditSaving}
@@ -738,7 +785,7 @@ export default function App() {
 
       {state.view === "app" && state.showProfile && (
         <ProfileOverlay
-          streak={state.streak}
+          totalDays={state.totalDays}
           displayName={state.displayName}
           myGroups={state.myGroups}
           activeGroupCode={state.activeGroupCode}
@@ -761,6 +808,8 @@ export default function App() {
         onResolved={onPhotoResolved}
         onError={onPhotoError}
       />
+
+      {state.updateReady && <UpdateBanner onRefresh={applyUpdate} aboveTabBar={state.view === "app" && !state.showProfile} />}
     </div>
   );
 }

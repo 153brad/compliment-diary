@@ -73,7 +73,7 @@ export default function FriendsScreen({ members, hasGroup, onCreateGroup, onJoin
             </div>
             <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
               <StreakIcon size={14} fill="filled" />
-              <span style={{ fontSize: 13, fontWeight: 700, color: "oklch(45% 0.1 35)" }}>{f.streak}</span>
+              <span style={{ fontSize: 13, fontWeight: 700, color: "oklch(45% 0.1 35)" }}>총 {f.totalDays}일</span>
             </div>
           </div>
         ))}

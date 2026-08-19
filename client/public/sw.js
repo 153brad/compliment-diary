@@ -1,13 +1,19 @@
-const CACHE_NAME = "compliment-diary-v3";
+// The build id below is stamped in by scripts/stamp-sw.js from a hash of the
+// built output, so every deploy that actually changes the app ships a
+// byte-different service worker — which is what makes the browser notice
+// there's an update at all — and retires the previous cache on activate.
+const CACHE_NAME = "compliment-diary-__BUILD_ID__";
 const APP_SHELL = ["/manifest.json"];
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(
-    caches
-      .open(CACHE_NAME)
-      .then((cache) => cache.addAll(APP_SHELL))
-      .then(() => self.skipWaiting())
-  );
+  event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL)));
+});
+
+// No skipWaiting() on install: the new worker deliberately waits so the page
+// can offer "새 버전이 있어요" instead of swapping the bundle out from under
+// someone mid-sentence. The page sends this once the user accepts.
+self.addEventListener("message", (event) => {
+  if (event.data?.type === "SKIP_WAITING") self.skipWaiting();
 });
 
 self.addEventListener("activate", (event) => {

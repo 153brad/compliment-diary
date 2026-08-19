@@ -1,7 +1,7 @@
 import { BackIcon } from "./icons.jsx";
 
 export default function ProfileOverlay({
-  streak,
+  totalDays,
   displayName,
   myGroups,
   activeGroupCode,
@@ -52,7 +52,7 @@ export default function ProfileOverlay({
         <div className="font-gaegu" style={{ fontSize: 20, fontWeight: 700, color: "var(--color-ink)" }}>
           {displayName || "나"}
         </div>
-        <div style={{ fontSize: 12.5, color: "var(--color-muted)" }}>{streak}일째 기록 중</div>
+        <div style={{ fontSize: 12.5, color: "var(--color-muted)" }}>총 {totalDays}일 기록</div>
       </div>
 
       <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>

@@ -210,7 +210,7 @@ export async function getEntryById(entryId) {
 
 export async function upsertEntry(personId, date, fields) {
   // Deleting every item (not just clearing text) drops the row entirely,
-  // so callers (streak, feed, archive) all see "no entry" rather than an
+  // so callers (day count, feed, archive) all see "no entry" rather than an
   // empty-but-present one and don't need to special-case zero-content rows.
   const isEmpty = !fields.doneWellText && !fields.enduredText && !fields.wordToMeText;
   if (isEmpty) {
@@ -254,12 +254,19 @@ export async function upsertEntry(personId, date, fields) {
   return getEntry(personId, date);
 }
 
-export async function listRecentEntriesForPerson(personId, sinceDate) {
+/** Total number of days this person has written anything on, ever.
+ * UNIQUE(person_id, entry_date) means one row *is* one day, and an
+ * all-empty entry is deleted rather than kept, so a plain COUNT is the
+ * whole answer — the text filter is just belt-and-braces for any row
+ * that predates that delete-on-empty behavior. */
+export async function countEntryDaysForPerson(personId) {
   const res = await client.execute({
-    sql: "SELECT * FROM entries WHERE person_id = ? AND entry_date >= ? ORDER BY entry_date DESC",
-    args: [personId, sinceDate],
+    sql: `SELECT COUNT(*) AS c FROM entries
+          WHERE person_id = ?
+            AND (done_well_text <> '' OR endured_text <> '' OR word_to_me_text <> '')`,
+    args: [personId],
   });
-  return res.rows;
+  return Number(res.rows[0].c);
 }
 
 export async function listEntriesForMonth(personId, monthPrefix) {

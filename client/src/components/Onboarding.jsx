@@ -35,7 +35,7 @@ export default function Onboarding({ onGroupCreate, onGroupJoin, onSolo, onRecov
       </div>
 
       <div style={{ display: "flex", flexDirection: "column", gap: 14, margin: "18px 0 26px" }}>
-        <Feature icon={<StreakIcon />} title="매일 쓰는 스트릭" desc="하루하루 이어가는 기록이 배지로 남아요" />
+        <Feature icon={<StreakIcon />} title="차곡차곡 쌓이는 기록" desc="칭찬을 적은 날들이 모여 나만의 기록이 돼요" />
         <Feature icon={<FriendsIcon />} title="친구와 함께" desc="그룹을 만들어 서로의 칭찬을 나눠요" />
         <Feature icon={<CameraIcon />} title="사진으로 불러오기" desc="노트에 적은 손글씨를 사진 찍으면 자동으로 채워져요" />
       </div>

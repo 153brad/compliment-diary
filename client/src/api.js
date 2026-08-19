@@ -47,8 +47,8 @@ export function fetchFeed(groupCode, viewerId, date) {
   return request(`/groups/${encodeURIComponent(groupCode)}/feed?${params.toString()}`);
 }
 
-export function fetchStreak(personId) {
-  return request(`/persons/${personId}/streak`);
+export function fetchStats(personId) {
+  return request(`/persons/${personId}/stats`);
 }
 
 export function fetchRecoveryCode(personId) {

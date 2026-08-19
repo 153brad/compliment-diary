@@ -1,5 +1,5 @@
 import { getMonthMeta, toDateKey, formatMonthLabel, getTodayISO } from "../lib/date.js";
-import { CameraIcon, TrashIcon, PencilIcon } from "./icons.jsx";
+import { CameraIcon, TrashIcon, PencilIcon, BackIcon } from "./icons.jsx";
 
 const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
 const FIELDS = [
@@ -7,6 +7,21 @@ const FIELDS = [
   { key: "endured", label: "둘" },
   { key: "wordToMe", label: "셋" },
 ];
+
+function monthNavButtonStyle(enabled) {
+  return {
+    border: "none",
+    background: "oklch(95.5% 0.02 75)",
+    width: 30,
+    height: 30,
+    borderRadius: "50%",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    opacity: enabled ? 1 : 0.35,
+    cursor: enabled ? "pointer" : "default",
+  };
+}
 
 function iconButtonStyle() {
   return {
@@ -97,6 +112,9 @@ export default function ArchiveScreen({
   selectedEntryItems,
   loading,
   onSelectDay,
+  canGoNextMonth,
+  onPrevMonth,
+  onNextMonth,
   editMode,
   editDiary,
   editSaving,
@@ -123,8 +141,23 @@ export default function ArchiveScreen({
 
   return (
     <div style={{ padding: "14px 22px 90px", display: "flex", flexDirection: "column", gap: 16 }}>
-      <div className="font-gaegu" style={{ fontSize: 20, fontWeight: 700, color: "var(--color-ink)" }}>
-        {formatMonthLabel(year, month)}
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+        <button onClick={onPrevMonth} aria-label="이전 달" style={monthNavButtonStyle(true)}>
+          <BackIcon size={16} />
+        </button>
+        <div className="font-gaegu" style={{ fontSize: 20, fontWeight: 700, color: "var(--color-ink)" }}>
+          {formatMonthLabel(year, month)}
+        </div>
+        <button
+          onClick={onNextMonth}
+          disabled={!canGoNextMonth}
+          aria-label="다음 달"
+          style={monthNavButtonStyle(canGoNextMonth)}
+        >
+          <span style={{ display: "flex", transform: "rotate(180deg)" }}>
+            <BackIcon size={16} />
+          </span>
+        </button>
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(7,1fr)", gap: 4, textAlign: "center", fontSize: 11, color: "oklch(55% 0.02 60)" }}>
         {WEEKDAYS.map((w) => (

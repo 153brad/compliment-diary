@@ -14,7 +14,7 @@ const RING_COLOR = {
 
 export default function WriteScreen({
   diary,
-  streak,
+  totalDays,
   todayLabel,
   showCelebration,
   partialSaveNotice,
@@ -47,7 +47,7 @@ export default function WriteScreen({
         <div style={{ fontSize: 14, color: "var(--color-muted)", lineHeight: 1.6 }}>
           세 가지 칭찬을 모두 적었어요.
           <br />
-          {streak}일째 이어가고 있어요 :)
+          지금까지 총 {totalDays}일 기록했어요 :)
         </div>
         <button
           onClick={onCloseCelebration}
@@ -65,7 +65,7 @@ export default function WriteScreen({
         <div style={{ fontSize: 14.5, color: "var(--color-muted-2)", fontWeight: 500 }}>{todayLabel}</div>
         <div style={{ display: "flex", alignItems: "center", gap: 5, background: "var(--color-primary-soft)", padding: "6px 12px", borderRadius: 20 }}>
           <StreakIcon size={15} fill="filled" />
-          <span style={{ fontSize: 13, fontWeight: 700, color: "var(--color-primary-text)" }}>{streak}일째</span>
+          <span style={{ fontSize: 13, fontWeight: 700, color: "var(--color-primary-text)" }}>총 {totalDays}일 기록</span>
         </div>
       </div>
 

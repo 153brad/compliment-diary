@@ -18,23 +18,22 @@ import {
   getEntry,
   getEntryById,
   upsertEntry,
-  listRecentEntriesForPerson,
+  countEntryDaysForPerson,
   listEntriesForMonth,
   listEntriesForDateInGroup,
   toggleReaction,
   countReactions,
   hasReacted,
 } from "./db.js";
-import { computeStreak, statusForRow } from "./lib/streak.js";
+import { statusForRow } from "./lib/entryStatus.js";
 import { colorForIndex, initialOf } from "./lib/colors.js";
-import { todayISO, daysAgoISO, isValidDate, isValidMonth, kstDateISO, formatKstTime } from "./lib/date.js";
+import { todayISO, isValidDate, isValidMonth, kstDateISO, formatKstTime } from "./lib/date.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 // "gemini-2.5-flash" is no longer available to new API keys — use the rolling
 // lightweight-flash alias instead so this keeps working as Google rotates models.
 const GEMINI_MODEL = "gemini-flash-latest";
-const STREAK_LOOKBACK_DAYS = 60;
 const ITEM_LABELS = { doneWell: "하나", endured: "둘", wordToMe: "셋" };
 
 const app = express();
@@ -117,11 +116,6 @@ function ringProgressForRow(row) {
   if (!row) return 0;
   const filled = [row.done_well_text, row.endured_text, row.word_to_me_text].filter(Boolean).length;
   return filled / 3;
-}
-
-async function streakFor(personId) {
-  const recent = await listRecentEntriesForPerson(personId, daysAgoISO(STREAK_LOOKBACK_DAYS));
-  return computeStreak(recent, todayISO());
 }
 
 async function requireGroup(req, res) {
@@ -246,17 +240,16 @@ app.get("/api/groups/:code/members", async (req, res) => {
   const rawPersons = await listPersonsInGroup(group.id);
   const members = await Promise.all(
     rawPersons.map(async (p) => {
-      const recent = await listRecentEntriesForPerson(p.id, daysAgoISO(STREAK_LOOKBACK_DAYS));
-      const todayRow = recent.find((r) => r.entry_date === today);
+      const [todayRow, totalDays] = await Promise.all([getEntry(p.id, today), countEntryDaysForPerson(p.id)]);
       return {
         ...personPublic(p),
-        streak: computeStreak(recent, today),
+        totalDays,
         status: statusForRow(todayRow),
         ringProgress: ringProgressForRow(todayRow),
       };
     })
   );
-  members.sort((a, b) => b.streak - a.streak);
+  members.sort((a, b) => b.totalDays - a.totalDays);
   res.json(members);
 });
 
@@ -302,10 +295,20 @@ app.get("/api/groups/:code/feed", async (req, res) => {
 
 // --- personal entries (no group required) -------------------------------------
 
+app.get("/api/persons/:personId/stats", async (req, res) => {
+  const person = await requirePerson(res, req.params.personId);
+  if (!person) return;
+  res.json({ totalDays: await countEntryDaysForPerson(person.id) });
+});
+
+// Deprecated alias for clients still running the pre-"total days" bundle.
+// A PWA can hold an old bundle until its service worker updates, and a 404
+// here would render a bare "0" where a real count belongs; the number is
+// right, only the old screen's wording around it is stale.
 app.get("/api/persons/:personId/streak", async (req, res) => {
   const person = await requirePerson(res, req.params.personId);
   if (!person) return;
-  res.json({ streak: await streakFor(person.id) });
+  res.json({ streak: await countEntryDaysForPerson(person.id) });
 });
 
 app.get("/api/persons/:personId/entries", async (req, res) => {
@@ -350,7 +353,7 @@ app.put("/api/persons/:personId/entries/:date", async (req, res) => {
   res.json({
     entry: rowToEntryPayload(row),
     completed: statusForRow(row) === "done",
-    streak: await streakFor(person.id),
+    totalDays: await countEntryDaysForPerson(person.id),
   });
 });
 
