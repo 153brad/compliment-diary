@@ -1,14 +1,33 @@
+import { getDeviceKey } from "./state/session.js";
+
+/** Rejects with an Error carrying `status` and the parsed `body` (when the
+ * server answered), or `network: true` (when it could not be reached). */
 async function request(path, options = {}) {
-  const res = await fetch(`/api${path}`, {
-    headers: { "Content-Type": "application/json" },
-    ...options,
-  });
+  const headers = { "Content-Type": "application/json" };
+  const deviceKey = getDeviceKey();
+  if (deviceKey) headers["X-Device-Key"] = deviceKey;
+
+  let res;
+  try {
+    res = await fetch(`/api${path}`, { ...options, headers });
+  } catch {
+    const err = new Error("서버에 연결하지 못했어요. 인터넷 연결을 확인하고 다시 시도해주세요.");
+    err.network = true;
+    throw err;
+  }
   const isJson = (res.headers.get("content-type") || "").includes("application/json");
-  const body = isJson ? await res.json() : null;
+  const body = isJson ? await res.json().catch(() => null) : null;
   if (!res.ok) {
-    throw new Error(body?.error || "요청을 처리하지 못했어요.");
+    const err = new Error(body?.error || "요청을 처리하지 못했어요.");
+    err.status = res.status;
+    err.body = body;
+    throw err;
   }
   return body;
+}
+
+export function recognizePhoto(imageBase64, mediaType) {
+  return request("/ocr", { method: "POST", body: JSON.stringify({ imageBase64, mediaType }) });
 }
 
 export function createPerson(deviceKey, displayName) {
@@ -67,6 +86,9 @@ export function fetchEntry(personId, dateKey) {
   return request(`/persons/${personId}/entries/${dateKey}`);
 }
 
+/** `payload` holds only the items that changed, plus `base`: the `updatedAt`
+ * this device last loaded for that day (null when there was no entry). The
+ * server answers 409 with the current entry if it has changed since. */
 export function saveEntry(personId, dateKey, payload) {
   return request(`/persons/${personId}/entries/${dateKey}`, {
     method: "PUT",

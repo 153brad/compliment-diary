@@ -49,7 +49,7 @@ function NameField({ nameKnown, knownDisplayName, memberNameValue, onMemberNameI
   return (
     <div>
       <div style={{ fontSize: 13, fontWeight: 700, color: "var(--color-ink)", marginBottom: 8 }}>내 이름</div>
-      <input value={memberNameValue} onChange={onMemberNameInput} placeholder="예: 민지" style={inputStyle} />
+      <input value={memberNameValue} onChange={onMemberNameInput} placeholder="예: 민지" maxLength={30} style={inputStyle} />
     </div>
   );
 }
@@ -133,6 +133,7 @@ export default function GroupSetup({
               value={groupNameValue}
               onChange={onGroupNameInput}
               placeholder="예: 우리 다정한 친구들"
+              maxLength={40}
               style={inputStyle}
             />
             <NameField
@@ -158,6 +159,9 @@ export default function GroupSetup({
             value={joinCodeValue}
             onChange={onJoinCodeInput}
             placeholder="예: HUG482"
+            autoCapitalize="characters"
+            autoCorrect="off"
+            maxLength={12}
             style={{ ...inputStyle, letterSpacing: 2 }}
           />
           <NameField
@@ -181,7 +185,7 @@ export default function GroupSetup({
           <div style={{ fontSize: 13, color: "var(--color-muted)", marginTop: -10 }}>
             나만 보는 칭찬 일기를 시작해요. 나중에 초대 코드로 친구를 불러올 수도 있어요.
           </div>
-          <input value={memberNameValue} onChange={onMemberNameInput} placeholder="예: 민지" style={inputStyle} />
+          <input value={memberNameValue} onChange={onMemberNameInput} placeholder="예: 민지" maxLength={30} style={inputStyle} />
           <ErrorBanner error={error} />
           <button onClick={onSubmitSolo} disabled={submitting} style={primaryButtonStyle(submitting)}>
             {submitting ? "시작하는 중..." : "시작하기"}

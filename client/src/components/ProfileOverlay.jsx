@@ -6,9 +6,7 @@ export default function ProfileOverlay({
   myGroups,
   activeGroupCode,
   activeGroupName,
-  notifyOn,
   onClose,
-  onToggleNotify,
   onSwitchGroup,
   onLeaveGroup,
   onCreateGroup,
@@ -56,40 +54,10 @@ export default function ProfileOverlay({
         <div style={{ fontSize: 12.5, color: "var(--color-muted)" }}>총 {totalDays}일 기록</div>
       </div>
 
-      <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-        <Row label="저녁마다 알림받기">
-          <button
-            onClick={onToggleNotify}
-            style={{
-              width: 42,
-              height: 24,
-              borderRadius: 12,
-              border: "none",
-              cursor: "pointer",
-              background: notifyOn ? "var(--color-primary)" : "oklch(88% 0.015 70)",
-              position: "relative",
-              padding: 2,
-            }}
-          >
-            <span
-              style={{
-                display: "block",
-                width: 20,
-                height: 20,
-                borderRadius: "50%",
-                background: "white",
-                transform: notifyOn ? "translateX(18px)" : "translateX(0)",
-                transition: "transform 0.15s ease",
-              }}
-            />
-          </button>
-        </Row>
-      </div>
-
       <button
         onClick={onViewRecoveryCode}
         style={{
-          marginTop: 16,
+          marginTop: 0,
           border: "1.5px solid var(--color-border)",
           borderRadius: 12,
           padding: 12,
@@ -189,15 +157,6 @@ export default function ProfileOverlay({
           </button>
         )}
       </div>
-    </div>
-  );
-}
-
-function Row({ label, children }) {
-  return (
-    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "15px 4px", borderBottom: "1px solid var(--color-border-soft)" }}>
-      <span style={{ fontSize: 14, color: "var(--color-ink-soft)" }}>{label}</span>
-      {children}
     </div>
   );
 }

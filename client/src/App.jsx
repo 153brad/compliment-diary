@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { SketchyDefs, ProfileIcon } from "./components/icons.jsx";
 import Onboarding from "./components/Onboarding.jsx";
 import GroupSetup from "./components/GroupSetup.jsx";
@@ -23,6 +23,7 @@ import {
   toDateKey,
   formatKoreanDateLabel,
   addDaysISO,
+  fromIsoDate,
   formatFeedDateLabel,
 } from "./lib/date.js";
 
@@ -42,6 +43,30 @@ function isDiaryComplete(diary) {
 
 function hasDiaryContent(diary) {
   return !!(diary.doneWell.text || diary.endured.text || diary.wordToMe.text);
+}
+
+const FIELD_KEYS = ["doneWell", "endured", "wordToMe"];
+
+/** The items in `current` that differ from `saved` — the only ones a save
+ * sends, so an item this screen never touched is never written over. */
+function changedFields(current, saved) {
+  const changes = {};
+  for (const key of FIELD_KEYS) {
+    if (current[key].text !== saved[key].text || current[key].fromPhoto !== saved[key].fromPhoto) {
+      changes[key] = current[key];
+    }
+  }
+  return changes;
+}
+
+function hasUnsavedChanges(current, saved) {
+  return Object.keys(changedFields(current, saved)).length > 0;
+}
+
+/** After the server refused a save because the day changed elsewhere: start
+ * from the server's copy and lay what was being written here back on top. */
+function mergeOverServer(serverDiary, current, saved) {
+  return { ...serverDiary, ...changedFields(current, saved) };
 }
 
 function entryToDiary(entry) {
@@ -88,8 +113,14 @@ function initialState() {
     groupSetupError: null,
 
     activeTab: "write",
+    // `diary` is what's in the text boxes; `persistedDiary` is the server's
+    // copy of the same day (`diaryDate`) as of `diaryBase` (its updatedAt).
     diary: emptyDiary(),
-    persistedDiaryHasContent: false,
+    persistedDiary: emptyDiary(),
+    diaryBase: null,
+    diaryDate: getTodayISO(),
+    todayLoad: "loading", // loading | ready | error
+    dayRolledOver: false,
     todayCompleted: false,
     showCelebration: false,
     partialSaveNotice: false,
@@ -106,16 +137,16 @@ function initialState() {
     monthStatus: {},
     selectedDate: getTodayISO(),
     selectedDiary: emptyDiary(),
+    selectedBase: null,
     selectedEntryItems: null,
     archiveLoading: false,
+    archiveLoadError: false,
     archiveEditMode: false,
     archiveEditDiary: emptyDiary(),
-    archiveEditHadContent: false,
     archiveEditSaving: false,
 
     photoModal: closedPhotoModal(),
     showProfile: false,
-    notifyOn: true,
 
     recoveryCodeValue: null,
     recoveryCodeLoading: false,
@@ -131,28 +162,103 @@ function initialState() {
 
 export default function App() {
   const [state, setState] = useState(initialState);
+  // For timers and window events, which outlive the render they were set up in.
+  const stateRef = useRef(state);
+  stateRef.current = state;
 
   function patch(update) {
     setState((s) => ({ ...s, ...(typeof update === "function" ? update(s) : update) }));
   }
 
-  async function bootstrapPersonalData(personId) {
-    try {
-      const [entry, statsRes] = await Promise.all([
-        api.fetchEntry(personId, getTodayISO()),
-        api.fetchStats(personId),
-      ]);
-      const diary = entryToDiary(entry);
+  /** Loads today's entry into the write screen.
+   *
+   * The text boxes stay locked until this succeeds: the server can take up to
+   * a minute to wake, and anything typed into a not-yet-loaded screen would
+   * either vanish when the answer arrives or be saved over what's stored.
+   *
+   * `silent` is a background refresh (coming back to the app): it never locks
+   * the screen and is dropped if something was typed in the meantime. */
+  async function loadToday(personId, { silent = false } = {}) {
+    const date = getTodayISO();
+    if (!silent) {
       patch({
-        diary,
-        persistedDiaryHasContent: hasDiaryContent(diary),
-        todayCompleted: !!entry && isDiaryComplete(diary),
-        totalDays: statsRes.totalDays,
+        todayLoad: "loading",
+        diaryDate: date,
+        diary: emptyDiary(),
+        persistedDiary: emptyDiary(),
+        diaryBase: null,
+        dayRolledOver: false,
+        partialSaveNotice: false,
+      });
+    }
+    try {
+      const entry = await api.fetchEntry(personId, date);
+      const diary = entryToDiary(entry);
+      patch((s) => {
+        if (silent && (s.todayLoad !== "ready" || s.diaryDate !== date || hasUnsavedChanges(s.diary, s.persistedDiary))) {
+          return {};
+        }
+        return {
+          diary,
+          persistedDiary: diary,
+          diaryBase: entry?.updatedAt ?? null,
+          diaryDate: date,
+          todayLoad: "ready",
+          todayCompleted: isDiaryComplete(diary),
+        };
       });
     } catch (err) {
       console.error(err);
+      if (!silent) patch({ todayLoad: "error" });
     }
   }
+
+  function loadStats(personId) {
+    return api
+      .fetchStats(personId)
+      .then((statsRes) => patch({ totalDays: statsRes.totalDays }))
+      .catch((err) => console.error(err));
+  }
+
+  async function bootstrapPersonalData(personId) {
+    await Promise.all([loadToday(personId), loadStats(personId)]);
+  }
+
+  const retryLoadToday = () => bootstrapPersonalData(state.personId);
+
+  /** Keeps the write screen on the right day and up to date.
+   * `refresh` also re-reads today's entry (returning to the app); without it
+   * only a change of date is acted on (the once-a-minute check). */
+  function syncToday({ refresh }) {
+    const s = stateRef.current;
+    if (!s.personId || s.todayLoad === "loading" || s.saveSubmitting) return;
+    if (s.todayLoad === "error") {
+      if (refresh) loadToday(s.personId);
+      return;
+    }
+    const rolledOver = s.diaryDate !== getTodayISO();
+    if (hasUnsavedChanges(s.diary, s.persistedDiary)) {
+      // Don't take away what's being written. It still saves under the day
+      // it was started on; the screen says so and moves on after the save.
+      if (rolledOver && !s.dayRolledOver) patch({ dayRolledOver: true });
+      return;
+    }
+    if (rolledOver) loadToday(s.personId);
+    else if (refresh) loadToday(s.personId, { silent: true });
+  }
+
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === "visible") syncToday({ refresh: true });
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    const timer = setInterval(() => syncToday({ refresh: false }), 60 * 1000);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisible);
+      clearInterval(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   function refreshMyGroups(personId) {
     api
@@ -238,12 +344,9 @@ export default function App() {
         .fetchMonthStatus(personId, monthKey)
         .then((monthStatus) => patch({ monthStatus }))
         .catch((err) => console.error(err));
-      if (state.selectedDate === getTodayISO() && !state.archiveEditMode) {
-        patch((s) => ({
-          selectedDiary: s.diary,
-          selectedEntryItems: hasDiaryContent(s.diary) ? entryToItems(s.diary) : null,
-        }));
-      }
+      // Re-read the selected day on the way in, so the panel never offers
+      // "기록 추가" for a day whose entry simply hasn't been loaded.
+      if (!state.archiveEditMode) selectDay(state.selectedDate);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
@@ -286,7 +389,7 @@ export default function App() {
   // --- group setup ---
   const onGroupNameInput = (e) => patch({ groupNameValue: e.target.value });
   const onMemberNameInput = (e) => patch({ memberNameValue: e.target.value });
-  const onJoinCodeInput = (e) => patch({ joinCodeValue: e.target.value });
+  const onJoinCodeInput = (e) => patch({ joinCodeValue: e.target.value.toUpperCase() });
 
   async function afterAuth(result) {
     const isFirstLogin = !state.personId;
@@ -431,7 +534,6 @@ export default function App() {
   // --- profile / groups ---
   const openProfile = () => patch({ showProfile: true });
   const closeProfile = () => patch({ showProfile: false });
-  const toggleNotify = () => patch((s) => ({ notifyOn: !s.notifyOn }));
 
   const switchActiveGroup = (group) => {
     const session = {
@@ -499,23 +601,35 @@ export default function App() {
   // Enabled whenever there's something new to write OR something already
   // saved that a delete could clear — disabled only when there is truly
   // nothing to do (a fresh day, never written, still empty).
-  const saveDisabled = (!hasDiaryContent(state.diary) && !state.persistedDiaryHasContent) || state.saveSubmitting;
+  const todayReady = state.todayLoad === "ready";
+  const saveDisabled =
+    !todayReady || (!hasDiaryContent(state.diary) && !hasDiaryContent(state.persistedDiary)) || state.saveSubmitting;
 
   const saveDiary = async () => {
+    if (saveDisabled) return;
     const d = state.diary;
-    if (!hasDiaryContent(d) && !state.persistedDiaryHasContent) return;
+    const saved = state.persistedDiary;
+    // The day this screen was loaded for — not "today", which may have moved
+    // on if the app stayed open past midnight.
+    const date = state.diaryDate;
+    const changes = changedFields(d, saved);
+
+    if (Object.keys(changes).length === 0) {
+      // Nothing differs from what's stored; just acknowledge.
+      const completed = isDiaryComplete(d);
+      patch({ showCelebration: completed, partialSaveNotice: hasDiaryContent(d) && !completed });
+      return;
+    }
+
     patch({ saveSubmitting: true });
     try {
-      const result = await api.saveEntry(state.personId, getTodayISO(), {
-        doneWell: d.doneWell,
-        endured: d.endured,
-        wordToMe: d.wordToMe,
-      });
+      const result = await api.saveEntry(state.personId, date, { ...changes, base: state.diaryBase });
       patch({
+        persistedDiary: entryToDiary(result.entry),
+        diaryBase: result.entry?.updatedAt ?? null,
         todayCompleted: result.completed,
         showCelebration: result.completed,
         partialSaveNotice: hasDiaryContent(d) && !result.completed,
-        persistedDiaryHasContent: hasDiaryContent(d),
         totalDays: result.totalDays,
         saveSubmitting: false,
       });
@@ -525,7 +639,23 @@ export default function App() {
           .then((members) => patch({ members }))
           .catch((err) => console.error(err));
       }
+      // Saved under the day it was started on; now show the new day.
+      if (date !== getTodayISO()) loadToday(state.personId);
     } catch (err) {
+      if (err.status === 409) {
+        // Changed elsewhere since this screen loaded. Take the server's copy
+        // and keep what was typed here on top, for the person to check.
+        const serverDiary = entryToDiary(err.body?.entry);
+        patch((s) => ({
+          diary: mergeOverServer(serverDiary, s.diary, saved),
+          persistedDiary: serverDiary,
+          diaryBase: err.body?.entry?.updatedAt ?? null,
+          todayCompleted: isDiaryComplete(serverDiary),
+          saveSubmitting: false,
+        }));
+        window.alert("다른 기기에서 바뀐 기록이 있어서 최신 기록을 불러왔어요. 내용을 확인하고 다시 저장해주세요.");
+        return;
+      }
       patch({ saveSubmitting: false });
       window.alert(err.message || "저장에 실패했어요. 다시 시도해주세요.");
     }
@@ -581,24 +711,52 @@ export default function App() {
 
   // --- archive (always personal, group-independent) ---
   const selectDay = (dateKey) => {
-    patch({ archiveEditMode: false });
-    if (dateKey === getTodayISO()) {
+    const s = stateRef.current;
+    // The write screen already holds the server's copy of its own day.
+    if (dateKey === s.diaryDate && s.todayLoad === "ready") {
       patch({
+        archiveEditMode: false,
         selectedDate: dateKey,
-        selectedDiary: state.diary,
-        selectedEntryItems: hasDiaryContent(state.diary) ? entryToItems(state.diary) : null,
+        selectedDiary: s.persistedDiary,
+        selectedBase: s.diaryBase,
+        selectedEntryItems: hasDiaryContent(s.persistedDiary) ? entryToItems(s.persistedDiary) : null,
+        archiveLoading: false,
+        archiveLoadError: false,
       });
       return;
     }
-    patch({ selectedDate: dateKey, selectedDiary: emptyDiary(), selectedEntryItems: null, archiveLoading: true });
+    patch({
+      archiveEditMode: false,
+      selectedDate: dateKey,
+      selectedDiary: emptyDiary(),
+      selectedBase: null,
+      selectedEntryItems: null,
+      archiveLoading: true,
+      archiveLoadError: false,
+    });
+    // Answers can arrive out of order when days are tapped quickly; only the
+    // one for the day still selected may fill the panel.
     api
-      .fetchEntry(state.personId, dateKey)
-      .then((entry) => patch({ selectedDiary: entryToDiary(entry), selectedEntryItems: entryToItems(entry), archiveLoading: false }))
+      .fetchEntry(s.personId, dateKey)
+      .then((entry) =>
+        patch((cur) =>
+          cur.selectedDate !== dateKey
+            ? {}
+            : {
+                selectedDiary: entryToDiary(entry),
+                selectedBase: entry?.updatedAt ?? null,
+                selectedEntryItems: entryToItems(entry),
+                archiveLoading: false,
+              }
+        )
+      )
       .catch((err) => {
         console.error(err);
-        patch({ archiveLoading: false });
+        // Not "no entry" — the panel must not offer to add one over a day it couldn't read.
+        patch((cur) => (cur.selectedDate !== dateKey ? {} : { archiveLoading: false, archiveLoadError: true }));
       });
   };
+  const retrySelectedDay = () => selectDay(state.selectedDate);
 
   // Landing on a month shouldn't leave the day panel showing some other
   // month's date, so pick a sensible day in the month being opened: today
@@ -623,7 +781,6 @@ export default function App() {
     patch((s) => ({
       archiveEditMode: true,
       archiveEditDiary: { ...s.selectedDiary },
-      archiveEditHadContent: hasDiaryContent(s.selectedDiary),
     }));
   const exitArchiveEdit = () => patch({ archiveEditMode: false });
 
@@ -635,36 +792,42 @@ export default function App() {
     patch((s) => ({ archiveEditDiary: { ...s.archiveEditDiary, [field]: { text: "", fromPhoto: false } } }));
 
   const archiveEditSaveDisabled =
-    (!hasDiaryContent(state.archiveEditDiary) && !state.archiveEditHadContent) || state.archiveEditSaving;
+    (!hasDiaryContent(state.archiveEditDiary) && !hasDiaryContent(state.selectedDiary)) || state.archiveEditSaving;
 
   const saveArchiveEdit = async () => {
+    if (archiveEditSaveDisabled) return;
     const d = state.archiveEditDiary;
-    if (!hasDiaryContent(d) && !state.archiveEditHadContent) return;
+    const saved = state.selectedDiary;
     const { personId, selectedDate } = state;
-    const isToday = selectedDate === getTodayISO();
+    const changes = changedFields(d, saved);
+    if (Object.keys(changes).length === 0) return patch({ archiveEditMode: false });
+
+    const isWriteScreenDay = selectedDate === state.diaryDate && state.todayLoad === "ready";
     patch({ archiveEditSaving: true });
     try {
-      const result = await api.saveEntry(personId, selectedDate, {
-        doneWell: d.doneWell,
-        endured: d.endured,
-        wordToMe: d.wordToMe,
-      });
-      const monthStatus = await api.fetchMonthStatus(personId, toMonthKey(state.archiveYear, state.archiveMonth));
+      const result = await api.saveEntry(personId, selectedDate, { ...changes, base: state.selectedBase });
+      const savedDiary = entryToDiary(result.entry);
       patch({
-        selectedDiary: entryToDiary(result.entry),
+        selectedDiary: savedDiary,
+        selectedBase: result.entry?.updatedAt ?? null,
         selectedEntryItems: entryToItems(result.entry),
-        monthStatus,
         totalDays: result.totalDays,
         archiveEditMode: false,
         archiveEditSaving: false,
-        ...(isToday
+        ...(isWriteScreenDay
           ? {
-              diary: entryToDiary(result.entry),
+              diary: savedDiary,
+              persistedDiary: savedDiary,
+              diaryBase: result.entry?.updatedAt ?? null,
               todayCompleted: result.completed,
-              persistedDiaryHasContent: hasDiaryContent(d),
             }
           : {}),
       });
+      // The save itself is done; a failed calendar refresh is not a failed save.
+      api
+        .fetchMonthStatus(personId, toMonthKey(state.archiveYear, state.archiveMonth))
+        .then((monthStatus) => patch({ monthStatus }))
+        .catch((err) => console.error(err));
       if (state.activeGroupCode) {
         api
           .fetchMembers(state.activeGroupCode)
@@ -672,6 +835,18 @@ export default function App() {
           .catch((err) => console.error(err));
       }
     } catch (err) {
+      if (err.status === 409) {
+        const serverDiary = entryToDiary(err.body?.entry);
+        patch((s) => ({
+          archiveEditDiary: mergeOverServer(serverDiary, s.archiveEditDiary, saved),
+          selectedDiary: serverDiary,
+          selectedBase: err.body?.entry?.updatedAt ?? null,
+          selectedEntryItems: entryToItems(err.body?.entry),
+          archiveEditSaving: false,
+        }));
+        window.alert("다른 기기에서 바뀐 기록이 있어서 최신 기록을 불러왔어요. 내용을 확인하고 다시 저장해주세요.");
+        return;
+      }
       patch({ archiveEditSaving: false });
       window.alert(err.message || "저장에 실패했어요. 다시 시도해주세요.");
     }
@@ -757,7 +932,10 @@ export default function App() {
               <WriteScreen
                 diary={state.diary}
                 totalDays={state.totalDays}
-                todayLabel={formatKoreanDateLabel(new Date())}
+                todayLabel={formatKoreanDateLabel(fromIsoDate(state.diaryDate))}
+                loadState={state.todayLoad}
+                onRetryLoad={retryLoadToday}
+                dayRolledOver={state.dayRolledOver}
                 showCelebration={state.showCelebration}
                 partialSaveNotice={state.partialSaveNotice}
                 members={state.members}
@@ -801,6 +979,8 @@ export default function App() {
                 selectedDate={state.selectedDate}
                 selectedEntryItems={state.selectedEntryItems}
                 loading={state.archiveLoading}
+                loadError={state.archiveLoadError}
+                onRetryLoad={retrySelectedDay}
                 onSelectDay={selectDay}
                 canGoNextMonth={canGoNextArchiveMonth}
                 onPrevMonth={() => changeArchiveMonth(-1)}
@@ -830,9 +1010,7 @@ export default function App() {
           myGroups={state.myGroups}
           activeGroupCode={state.activeGroupCode}
           activeGroupName={state.activeGroupName}
-          notifyOn={state.notifyOn}
           onClose={closeProfile}
-          onToggleNotify={toggleNotify}
           onSwitchGroup={switchActiveGroup}
           onLeaveGroup={leaveActiveGroup}
           onCreateGroup={() => goGroupCreate(true)}

@@ -58,6 +58,7 @@ function DayEditor({ diary, saving, saveDisabled, onFieldInput, onFieldDelete, o
           <textarea
             value={diary[key].text}
             onChange={(e) => onFieldInput(key, e)}
+            maxLength={2000}
             placeholder="사소해도 좋아요, 오늘 잘 한 일을 적어보세요."
             style={{
               minHeight: 72,
@@ -111,6 +112,8 @@ export default function ArchiveScreen({
   selectedDate,
   selectedEntryItems,
   loading,
+  loadError,
+  onRetryLoad,
   onSelectDay,
   canGoNextMonth,
   onPrevMonth,
@@ -206,7 +209,7 @@ export default function ArchiveScreen({
           <div style={{ fontSize: 13.5, fontWeight: 700, color: "var(--color-ink-soft)" }}>
             {month}월 {selectedDay}일
           </div>
-          {!loading && !editMode && (
+          {!loading && !loadError && !editMode && (
             <button
               onClick={onEnterEdit}
               style={{ display: "flex", alignItems: "center", gap: 4, border: "none", background: "transparent", color: "oklch(52% 0.1 35)", fontSize: 12.5, fontWeight: 700, cursor: "pointer", padding: 4 }}
@@ -219,7 +222,23 @@ export default function ArchiveScreen({
 
         {loading && <div style={{ fontSize: 13, color: "var(--color-muted)", padding: "20px 0", textAlign: "center" }}>불러오는 중...</div>}
 
-        {!loading && editMode && (
+        {!loading && loadError && (
+          <div role="alert" style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 10, padding: "20px 0", textAlign: "center" }}>
+            <div style={{ fontSize: 13, color: "var(--color-muted)", lineHeight: 1.6 }}>
+              이 날의 기록을 불러오지 못했어요.
+              <br />
+              적어둔 기록은 그대로 있어요.
+            </div>
+            <button
+              onClick={onRetryLoad}
+              style={{ border: "1.5px solid oklch(80% 0.05 60)", borderRadius: 14, padding: "10px 18px", background: "white", color: "oklch(45% 0.08 40)", fontSize: 13, fontWeight: 700, cursor: "pointer" }}
+            >
+              다시 시도
+            </button>
+          </div>
+        )}
+
+        {!loading && !loadError && editMode && (
           <DayEditor
             diary={editDiary}
             saving={editSaving}
@@ -232,7 +251,7 @@ export default function ArchiveScreen({
           />
         )}
 
-        {!loading && !editMode && selectedEntryItems && (
+        {!loading && !loadError && !editMode && selectedEntryItems && (
           <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
             {selectedEntryItems.map((si, i) => (
               <div key={i}>
@@ -249,7 +268,7 @@ export default function ArchiveScreen({
             ))}
           </div>
         )}
-        {!loading && !editMode && !selectedEntryItems && (
+        {!loading && !loadError && !editMode && !selectedEntryItems && (
           <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 10, padding: "20px 0", textAlign: "center" }}>
             <div style={{ fontSize: 13, color: "var(--color-muted)" }}>이 날은 기록이 없어요</div>
             <button

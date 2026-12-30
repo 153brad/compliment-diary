@@ -16,6 +16,7 @@
 | `GEMINI_API_KEY` | 사진 손글씨 인식(OCR)에 쓰는 Google Gemini API 키. [Google AI Studio](https://aistudio.google.com/apikey)에서 발급 |
 | `TURSO_DATABASE_URL` | 프로덕션 DB(Turso/libSQL) 접속 URL |
 | `TURSO_AUTH_TOKEN` | 프로덕션 DB 인증 토큰 |
+| `REQUIRE_DEVICE_KEY` | (선택) `1`로 두면 본인 기기가 아닌 요청을 거절해요. 비워 두면 거절하지 않고 로그에 `[auth] would refuse`만 남겨요. 새 버전 배포 후 이 로그가 더 나오지 않을 때 켜요 |
 | `PORT` / `SERVER_PORT` | (선택) 서버가 열 포트. Render는 `PORT`를 자동으로 주입하므로 보통 직접 설정할 필요 없음 |
 
 `TURSO_DATABASE_URL`/`TURSO_AUTH_TOKEN`을 비워두면 로컬 SQLite 파일(`server/data/app.db`)로 자동 대체되지만, **배포 환경에서는 반드시 채워야** 재배포/재시작 후에도 데이터가 유지돼요(Render의 로컬 디스크는 배포마다 초기화됨).

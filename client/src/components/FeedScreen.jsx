@@ -107,7 +107,7 @@ export default function FeedScreen({
 
             {!isCompleted && (
               <div style={{ background: "oklch(96% 0.03 85)", borderRadius: 12, padding: 12, fontSize: 13, color: "var(--color-yellow-text)" }}>
-                {isViewingToday ? "아직 오늘의 칭찬을 쓰고 있어요 · 완료되면 알려드릴게요" : "그 날은 칭찬을 다 쓰지 못했어요"}
+                {isViewingToday ? "아직 오늘의 칭찬을 쓰고 있어요" : "그 날은 칭찬을 다 쓰지 못했어요"}
               </div>
             )}
 

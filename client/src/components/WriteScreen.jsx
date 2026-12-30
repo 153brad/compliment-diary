@@ -16,6 +16,9 @@ export default function WriteScreen({
   diary,
   totalDays,
   todayLabel,
+  loadState,
+  onRetryLoad,
+  dayRolledOver,
   showCelebration,
   partialSaveNotice,
   members,
@@ -59,6 +62,10 @@ export default function WriteScreen({
     );
   }
 
+  // Until today's entry has actually arrived, the boxes stay locked: typing
+  // into an unloaded screen could be wiped or saved over what's stored.
+  const locked = loadState !== "ready";
+
   return (
     <div style={{ padding: "14px 22px 90px", display: "flex", flexDirection: "column", gap: 18 }}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
@@ -69,8 +76,41 @@ export default function WriteScreen({
         </div>
       </div>
 
+      {loadState === "loading" && (
+        <div role="status" style={noticeStyle}>
+          <span style={spinnerStyle} />
+          <span>
+            오늘 기록을 불러오는 중이에요.
+            <br />
+            오랜만에 열면 1분쯤 걸릴 수 있어요.
+          </span>
+        </div>
+      )}
+
+      {loadState === "error" && (
+        <div role="alert" style={{ ...noticeStyle, background: "oklch(96% 0.04 30)", color: "oklch(42% 0.12 30)" }}>
+          <span style={{ flex: 1 }}>
+            오늘 기록을 불러오지 못했어요.
+            <br />
+            적어둔 기록은 그대로 있으니 걱정 마세요.
+          </span>
+          <button
+            onClick={onRetryLoad}
+            style={{ flexShrink: 0, border: "none", borderRadius: 10, padding: "10px 14px", background: "var(--color-primary)", color: "white", fontSize: 13, fontWeight: 700, cursor: "pointer" }}
+          >
+            다시 시도
+          </button>
+        </div>
+      )}
+
+      {dayRolledOver && !locked && (
+        <div role="status" style={noticeStyle}>
+          <span>날짜가 바뀌었어요. 지금 쓰던 글은 위에 적힌 날짜의 기록으로 저장돼요.</span>
+        </div>
+      )}
+
       {FIELDS.map(({ key, label }) => (
-        <div key={key} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+        <div key={key} style={{ display: "flex", flexDirection: "column", gap: 8, opacity: locked ? 0.5 : 1 }}>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
             <div style={{ fontSize: 14.5, fontWeight: 700, color: "var(--color-ink)" }}>{label}</div>
             <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
@@ -95,6 +135,8 @@ export default function WriteScreen({
               )}
               <button
                 onClick={() => onOpenCamera(key)}
+                disabled={locked}
+                aria-label={`${label} 사진으로 채우기`}
                 style={{
                   border: "none",
                   background: "oklch(95.5% 0.02 75)",
@@ -120,6 +162,8 @@ export default function WriteScreen({
           <textarea
             value={diary[key].text}
             onChange={(e) => onFieldInput(key, e)}
+            disabled={locked}
+            maxLength={2000}
             placeholder="사소해도 좋아요, 오늘 잘 한 일을 적어보세요."
             style={{
               minHeight: 92,
@@ -151,7 +195,7 @@ export default function WriteScreen({
           cursor: saveDisabled ? "default" : "pointer",
         }}
       >
-        {saving ? "저장하는 중..." : "오늘의 칭찬 저장하기"}
+        {saving ? "저장하는 중..." : dayRolledOver ? "저장하기" : "오늘의 칭찬 저장하기"}
       </button>
 
       {partialSaveNotice && (
@@ -216,6 +260,28 @@ export default function WriteScreen({
     </div>
   );
 }
+
+const noticeStyle = {
+  display: "flex",
+  alignItems: "center",
+  gap: 12,
+  background: "var(--color-yellow-bg)",
+  color: "var(--color-ink-soft)",
+  borderRadius: 14,
+  padding: "13px 14px",
+  fontSize: 13.5,
+  lineHeight: 1.55,
+};
+
+const spinnerStyle = {
+  flexShrink: 0,
+  width: 18,
+  height: 18,
+  border: "3px solid oklch(90% 0.02 60)",
+  borderTopColor: "var(--color-primary)",
+  borderRadius: "50%",
+  animation: "spin 0.8s linear infinite",
+};
 
 function PhotoBadgeSquare() {
   return (

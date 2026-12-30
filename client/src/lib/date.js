@@ -35,6 +35,11 @@ export function formatKoreanDateLabel(date) {
   return `${y}년 ${m}월 ${d}일 ${WEEKDAY_LABELS[date.getDay()]}`;
 }
 
+export function fromIsoDate(dateISO) {
+  const [y, m, d] = dateISO.split("-").map(Number);
+  return new Date(y, m - 1, d);
+}
+
 export function addDaysISO(dateISO, delta) {
   const [y, m, d] = dateISO.split("-").map(Number);
   const dt = new Date(y, m - 1, d);

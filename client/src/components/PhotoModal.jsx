@@ -1,4 +1,5 @@
 import { useRef } from "react";
+import { recognizePhoto } from "../api.js";
 
 function fileToBase64(file) {
   return new Promise((resolve, reject) => {
@@ -25,20 +26,12 @@ export default function PhotoModal({ modal, onClose, onStartRecognizing, onResol
     try {
       const mediaType = file.type || "image/jpeg";
       const imageBase64 = await fileToBase64(file);
-      const res = await fetch("/api/ocr", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ imageBase64, mediaType }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        onError(data.error || "사진을 인식하지 못했어요.");
-        return;
-      }
+      const data = await recognizePhoto(imageBase64, mediaType);
       onResolved(data.text);
     } catch (err) {
       console.error(err);
-      onError("사진을 인식하는 중 문제가 생겼어요. 다시 시도해주세요.");
+      // Server-sent reasons (too large, too many tries, unreadable) are worth showing as they are.
+      onError(err.status || err.network ? err.message : "사진을 인식하는 중 문제가 생겼어요. 다시 시도해주세요.");
     }
   }
 
